@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>留一席 · NEAU 座位预约</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <aside class="sidebar">
+    <a class="brand" href="/" aria-label="留一席首页"><span class="brand-mark" aria-hidden="true">席</span><span>留一席<small>NEAU SEAT DESK</small></span></a>
+    <div class="side-heading"><span class="eyebrow">东北农业大学</span><h1>为专注，<br>留个位置。</h1><p>先准备好预约信息，<br>把时间留给想做的事。</p></div>
+    <div class="side-nav" aria-label="当前功能"><span class="nav-number">01</span><span>预约工作台</span><span class="nav-dot"></span></div>
+    <div class="side-bottom"><div class="seat-art" aria-hidden="true"><span></span><i></i></div><p>YOUR NEXT CHAPTER<br>STARTS WITH A SEAT.</p><span class="version">LOCAL EDITION / 0.1</span></div>
+  </aside>
+
+  <main>
+    <header class="page-header"><div><p class="eyebrow">LIBRARY / RESERVATION</p><h2>预约工作台<span>准备好，下一席。</span></h2></div><span class="connection-badge" id="connectionBadge"><i></i>抓包预览</span></header>
+    <div id="notice" class="notice" role="status">正在读取本地配置与抓包样本…</div>
+
+    <div class="workspace">
+      <div class="main-column">
+        <section class="card account-card">
+          <div class="section-heading"><span class="section-number">01</span><div><h3>微信选座</h3><p>东北农业大学图书馆 · 官方入口</p></div></div>
+          <div class="wechat-entry">
+            <a href="https://www.neau.edu.cn/info/1057/18408.htm" target="_blank" rel="noopener noreferrer">
+              <img src="https://www.neau.edu.cn/__local/7/78/F6/7149F0B3310ACBB30DE81B1ECF0_588BED9F_9F4E.jpg" width="118" height="125" referrerpolicy="no-referrer" alt="东北农业大学图书馆公众号二维码">
+            </a>
+            <div><strong>微信扫码打开公众号</strong>
+              <p>选择「服务 → 座位预约」，按学校提示完成身份验证，再点「去选座」。</p>
+              <a href="https://www.neau.edu.cn/info/1057/18408.htm" target="_blank" rel="noopener noreferrer">查看学校入口说明 ↗</a>
+            </div>
+          </div>
+          <div class="section-heading"><div><h3>本机捡漏登录</h3><p>扫码仅在微信内完成选座。本机自动捡漏仍需单独验证。</p></div><span class="small-badge" id="authBadge">尚未验证</span></div>
+          <div class="account-fields">
+            <label class="field">配置昵称 <span class="optional">选填，仅用于区分配置</span><input id="profileName" maxlength="100" placeholder="例如：我的图书馆配置" autocomplete="off"></label>
+            <label class="field school-field">所属学校<input value="东北农业大学" readonly aria-label="所属学校：东北农业大学"></label>
+          </div>
+          <label class="field cookie-label" for="cookieInput">登录 Cookie <span class="required">必填</span></label>
+          <div class="secret-field"><input id="cookieInput" type="password" autocomplete="off" spellcheck="false" placeholder="粘贴学校预约页面请求头中的完整 Cookie"><button type="button" class="reveal-button" id="revealCookie" aria-controls="cookieInput" aria-pressed="false">显示</button></div>
+          <div class="account-footer"><label class="check-label"><input id="rememberCookie" type="checkbox">记住登录<span id="storageType">仅本机</span></label><button type="button" class="button button-dark" id="connectButton">验证登录并同步 <span aria-hidden="true">↗</span></button></div>
+          <p class="field-help" id="credentialHint">支持粘贴完整 Cookie 或多行 Cookie 值，面板会在本机自动合并。默认仅本次使用。</p>
+        </section>
+
+        <section class="card" id="scopeCard">
+          <div class="section-heading"><span class="section-number">02</span><div><h3>捡漏范围</h3><p>范围内任意空位均可，约到一席后自动停止。</p></div></div>
+          <fieldset id="scopes" class="scopes" aria-label="捡漏范围">
+            <label><input type="radio" name="scope" value="room">单个房间</label>
+            <label><input type="radio" name="scope" value="floor">整个楼层</label>
+            <label><input type="radio" name="scope" value="all" checked>全部房间</label>
+          </fieldset>
+          <label class="field" id="watchRoomField" hidden>选择房间<select id="watchRoom"></select></label>
+          <label class="field" id="watchFloorField" hidden>选择楼层<select id="watchFloor"></select></label>
+          <details id="roomDetails"><summary id="rangeCount">查看房间</summary><ul id="rangeRooms"></ul></details>
+        </section>
+        <section class="card selection-card" id="manualCard" hidden>
+          <div class="section-heading"><span class="section-number">02</span><div><h3>选择房间与座位</h3><p id="layoutDescription">抓包预览用于熟悉界面，座位状态不是实时数据。</p></div></div>
+          <div class="room-controls"><label class="field">目标房间<select id="roomSelect" aria-label="目标房间"><option>正在读取…</option></select></label><button type="button" class="button button-outline" id="refreshButton">刷新座位</button></div>
+          <div class="room-strip"><div><span class="room-floor" id="roomFloor">三楼</span><strong id="roomTitle">325自习室</strong></div><div class="room-counts"><span>座位 <b id="totalSeats">—</b></span><span>可选 <b id="availableSeats">—</b></span><span class="data-tag" id="dataSource">抓包样本</span></div></div>
+          <div class="seat-toolbar"><label class="seat-search">座位编号<input id="seatSearch" placeholder="输入编号或点击下方座位" maxlength="100" autocomplete="off" inputmode="numeric"></label><label class="check-label"><input type="checkbox" id="availableOnly">只看空座</label></div>
+          <div class="seat-grid" id="seatGrid" aria-label="座位列表" aria-busy="true"><p class="empty-state">正在加载座位…</p></div>
+          <div class="seat-legend"><span><i class="legend-free"></i>可预约</span><span><i class="legend-used"></i>不可预约</span><span><i class="legend-selected"></i>已选择</span><small id="seatCountLabel">按座位编号排列</small></div>
+        </section>
+      </div>
+
+      <div class="summary-column">
+        <section class="summary-card">
+          <label class="field">运行方式<select id="runMode"><option value="watch">等待捡漏</option><option value="manual">手动单次预约</option></select></label>
+          <div class="ticket-seat"><span id="summarySeat">任意空位</span><small id="summaryCaption">目标座位</small></div>
+          <dl class="summary-details"><div><dt id="summaryLabel">捡漏范围</dt><dd id="summaryRoom">全部房间</dd></div><div id="manualId"><dt>房间 ID</dt><dd class="mono" id="summaryLibId">—</dd></div><div id="manualKey"><dt>座位 key</dt><dd class="mono" id="summaryKey">选择座位后自动获取</dd></div><div><dt>登录状态</dt><dd id="summaryAuth">等待验证</dd></div></dl>
+          <div class="reservation-note" id="reservationNote" hidden></div>
+          <button type="button" class="button button-primary" id="reserveButton" disabled>预约当前座位 <span aria-hidden="true">→</span></button>
+          <button type="button" class="button button-primary" id="watchButton" hidden disabled>开始等待捡漏</button>
+          <p class="reserve-hint" id="watchStatus" role="status" hidden></p>
+          <p class="reserve-hint" id="reserveHint">验证登录并选中实时空座后，可提交预约。</p>
+          <button type="button" class="button button-save" id="saveButton">保存这份配置</button>
+          <span class="save-state" id="saveState">尚未保存</span>
+        </section>
+
+        <section class="activity-card"><div class="activity-heading"><h3>操作记录</h3><span class="eyebrow">THIS SESSION</span></div><ol id="activityLog" class="activity-log" aria-live="polite"><li class="log-empty">操作结果会显示在这里。</li></ol></section>
+      </div>
+    </div>
+    <footer class="page-footer"><span>留一席 · 本机运行</span><span>关闭网页后，等待任务仍由本机面板进程运行。</span></footer>
+  </main>
+</body>
+</html>

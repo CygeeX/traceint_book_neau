@@ -7,6 +7,80 @@ import requests
 from traceint.utils.utils import log_info, seat_exist, get_lib_id, log, queue_delay
 
 
+NEAU_ROOMS = [
+    {
+        "lib_id": 126493,
+        "lib_floor": "一楼",
+        "floor": 1,
+        "is_open": True,
+        "lib_name": "140自习室",
+    },
+    {
+        "lib_id": 126507,
+        "lib_floor": "三楼",
+        "floor": 3,
+        "is_open": True,
+        "lib_name": "325自习室",
+    },
+    {
+        "lib_id": 126514,
+        "lib_floor": "三楼",
+        "floor": 3,
+        "is_open": False,
+        "lib_name": "334自习室",
+    },
+    {
+        "lib_id": 126521,
+        "lib_floor": "四楼",
+        "floor": 4,
+        "is_open": False,
+        "lib_name": "413自习室",
+    },
+    {
+        "lib_id": 126528,
+        "lib_floor": "四楼",
+        "floor": 4,
+        "is_open": False,
+        "lib_name": "419自习室",
+    },
+    {
+        "lib_id": 126535,
+        "lib_floor": "四楼",
+        "floor": 4,
+        "is_open": False,
+        "lib_name": "423自习室",
+    },
+    {
+        "lib_id": 126542,
+        "lib_floor": "五楼",
+        "floor": 5,
+        "is_open": False,
+        "lib_name": "515自习室",
+    },
+    {
+        "lib_id": 126549,
+        "lib_floor": "五楼",
+        "floor": 5,
+        "is_open": False,
+        "lib_name": "五楼走廊自习区",
+    },
+    {
+        "lib_id": 126556,
+        "lib_floor": "五楼",
+        "floor": 5,
+        "is_open": False,
+        "lib_name": "521自习室",
+    },
+    {
+        "lib_id": 126563,
+        "lib_floor": "五楼",
+        "floor": 5,
+        "is_open": False,
+        "lib_name": "524自习室",
+    },
+]
+
+
 def have_seat(cookie: str) -> bool:
     """
     判断当前是否有座位
@@ -534,7 +608,7 @@ def get_libLayout(cookie: str, lib_id: int) -> List[dict]:
     获取捡漏座位信息
     Args:
         cookie: headers中的cookie
-        lib_id: 图书馆楼层id
+        lib_id: 图书馆房间id
 
     Returns:
         List[dict]: 座位信息list
@@ -561,6 +635,51 @@ def get_libLayout(cookie: str, lib_id: int) -> List[dict]:
         log_info("get_libLayout时发生其他异常")
         raise e
     return [seat for seat in result if seat_exist(seat)]
+
+
+def get_lib_info(cookie: str, lib_id: int) -> dict:
+    """
+    获取捡漏房间实时信息
+    Args:
+        cookie: headers中的cookie
+        lib_id: 房间id
+
+    Returns:
+        dict: 房间信息
+    """
+    para, headers = get_para_and_headers(Activity.libLayout, cookie)
+    para["variables"]["libId"] = lib_id
+
+    resp = post(para, headers)
+    resp_json = None
+    try:
+        resp_json = resp.json()
+        if "errors" in resp_json:
+            log_info("get_lib_info json contains errors")
+            log_info(_json=resp_json)
+            return {}
+
+        libs = resp_json["data"]["userAuth"]["reserve"]["libs"]
+        if not libs:
+            log_info(f"get_lib_info empty libs for lib_id={lib_id}")
+            log_info(_json=resp_json)
+            return {}
+        return libs[0]
+    except ValueError as value_exc:
+        log_info('\n' + traceback.format_exc())
+        log_info("get_lib_info no json")
+        log_info(resp.content)
+        raise value_exc
+    except KeyError as key_exc:
+        log_info('\n' + traceback.format_exc())
+        log_info("get_lib_info missing response field")
+        if resp_json is not None:
+            log_info(_json=resp_json)
+        raise key_exc
+    except Exception as e:
+        log_info('\n' + traceback.format_exc())
+        log_info("get_lib_info unexpected error")
+        raise e
 
 
 def reserueSeat(cookie: str, seat_key: str, lib_id: int) -> bool:
@@ -601,6 +720,147 @@ def reserueSeat(cookie: str, seat_key: str, lib_id: int) -> bool:
         log_info(resp)
         log_info(resp.content)
         raise e
+
+
+def reserve_and_confirm(cookie: str, room: dict, reverse: bool = False) -> dict:
+    """Scan one room, reserve the first available seat, then confirm via index.
+
+    The returned reservation comes from the post-reservation ``index`` response;
+    an empty dict means no seat was reserved or confirmation was unavailable.
+    """
+    result = reserve_room_by_lib_id(cookie, room, reverse)
+    if not result:
+        return {}
+    try:
+        resp = get_resp(Activity.index, cookie).json()
+        reserve = resp.get("data", {}).get("userAuth", {}).get("reserve", {}).get("reserve")
+        if not reserve:
+            log_info("reserve_and_confirm: reservation mutation succeeded but index has no reserve")
+            return result
+        result.update({
+            "token": reserve.get("token"),
+            "status": reserve.get("status"),
+            "seat_name": reserve.get("seat_name") or result.get("seat_name"),
+            "lib_name": reserve.get("lib_name") or result.get("lib_name"),
+        })
+        return result
+    except (ValueError, AttributeError, TypeError):
+        log_info("reserve_and_confirm: invalid confirmation response")
+        return result
+
+
+def _sort_room_seats(seats: List[dict], reverse: bool = False) -> List[dict]:
+    valid_seats = []
+    for seat in seats:
+        try:
+            int(seat["name"])
+        except (KeyError, TypeError, ValueError):
+            log_info("skip invalid seat while sorting room seats")
+            log_info(_json=seat)
+            continue
+        valid_seats.append(seat)
+    valid_seats.sort(key=lambda s: int(s["name"]), reverse=reverse)
+    return valid_seats
+
+
+def reserve_room_by_lib_id(cookie: str, room: dict, reverse: bool = False) -> dict:
+    floor = room.get("floor")
+    lib_id = room.get("lib_id")
+    lib_name = room.get("lib_name")
+
+    if floor is None or lib_id is None or lib_name is None:
+        log_info("invalid room config for reserve_room_by_lib_id")
+        log_info(_json=room)
+        return {}
+
+    log_info(f"start scanning room {lib_name}, floor={floor}, lib_id={lib_id}")
+    try:
+        lib_info = get_lib_info(cookie, lib_id)
+    except Exception:
+        log_info("\n" + traceback.format_exc())
+        log_info(f"get_lib_info failed for room {lib_name}, lib_id={lib_id}")
+        return {}
+
+    if not lib_info:
+        return {}
+
+    if lib_info.get("is_open") is False:
+        log_info(f"skip closed room {lib_info.get('lib_floor')} {lib_info.get('lib_name')}, lib_id={lib_id}")
+        return {}
+
+    seats = lib_info.get("lib_layout", {}).get("seats", [])
+    seats = [seat for seat in seats if seat_exist(seat)]
+    current_lib_name = lib_info.get("lib_name") or lib_name
+
+    for seat in _sort_room_seats(seats, reverse):
+        if seat.get("seat_status") != 1:
+            continue
+
+        seat_name = seat.get("name")
+        seat_key = seat.get("key")
+        if seat_key in (None, ""):
+            log_info(f"skip seat without key in room {current_lib_name}")
+            log_info(_json=seat)
+            continue
+
+        log_info(f"try reserve room {current_lib_name} seat {seat_name}")
+        try:
+            if reserueSeat(cookie, seat_key, lib_id):
+                log_info(f"reserve success room {current_lib_name} seat {seat_name}")
+                return {
+                    "floor": floor,
+                    "lib_id": lib_id,
+                    "lib_name": current_lib_name,
+                    "seat_name": seat_name,
+                    "seat_key": seat_key
+                }
+            log_info(f"reserve failed room {current_lib_name} seat {seat_name}")
+        except Exception:
+            log_info("\n" + traceback.format_exc())
+            log_info(f"reserve raised for room {current_lib_name} seat {seat_name}")
+            continue
+
+    return {}
+
+
+def leak_pickup_by_floor(cookie: str, floor: int, reverse: bool = False) -> dict:
+    rooms = [room for room in NEAU_ROOMS if room.get("floor") == floor]
+    rooms.sort(key=lambda room: room.get("lib_name", ""))
+
+    if not rooms:
+        log_info(f"no configured NEAU rooms for floor {floor}")
+        return {}
+
+    for room in rooms:
+        try:
+            result = reserve_room_by_lib_id(cookie, room, reverse)
+        except Exception:
+            log_info("\n" + traceback.format_exc())
+            log_info("leak_pickup_by_floor scan failed")
+            log_info(_json=room)
+            continue
+        if result:
+            return result
+
+    return {}
+
+
+def leak_pickup(cookie: str, reverse: bool = False) -> dict:
+    rooms = list(NEAU_ROOMS)
+    rooms.sort(key=lambda room: (room.get("floor", 0), room.get("lib_name", "")))
+
+    for room in rooms:
+        try:
+            result = reserve_room_by_lib_id(cookie, room, reverse)
+        except Exception:
+            log_info("\n" + traceback.format_exc())
+            log_info("leak_pickup room scan failed")
+            log_info(_json=room)
+            continue
+        if result:
+            return result
+
+    return {}
 
 
 def reserve_floor(cookie: str, floor: int, reverse: bool) -> str:

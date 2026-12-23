@@ -5,3 +5,4 @@ seat_reserve2.py
 .vscode
 **/test*.py
 nohup.out
+.local/
